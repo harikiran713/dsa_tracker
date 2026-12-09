@@ -46,6 +46,11 @@ import {
   saveAllCompanyPrepProgress,
 } from './all-company-prep';
 import {
+  TotalAmazonPrepProgress,
+  loadTotalAmazonPrepProgress,
+  saveTotalAmazonPrepProgress,
+} from './total-amazon-prep';
+import {
   LeaderboardEntry,
   LeaderboardPeriod,
 } from './leaderboard';
@@ -106,7 +111,7 @@ function migrateLocalUserData(oldUserId: string, newUserId: string): void {
   if (!oldUserId || !newUserId || oldUserId === newUserId || typeof window === 'undefined') return;
   if (!oldUserId.startsWith('offline-')) return;
 
-  for (const prefix of ['progress_', 'completion_events_', 'daily_todos_', 'day_tracker_', 'last_min_prep_', 'lld_progress_', 'amazon_prep_', 'amazon_tweak_prep_', 'google_prep_', 'design_prep_', 'goal_notes_', 'all_company_prep_']) {
+  for (const prefix of ['progress_', 'completion_events_', 'daily_todos_', 'day_tracker_', 'last_min_prep_', 'lld_progress_', 'amazon_prep_', 'amazon_tweak_prep_', 'google_prep_', 'design_prep_', 'goal_notes_', 'all_company_prep_', 'total_amazon_prep_']) {
     const oldKey = `${prefix}${oldUserId}`;
     const newKey = `${prefix}${newUserId}`;
     const oldData = localStorage.getItem(oldKey);
@@ -935,6 +940,39 @@ export async function syncAllCompanyPrepToDb(
 ): Promise<boolean> {
   if (!isOnlineUserId(userId)) return false;
   const result = await apiJson<{ ok: boolean }>('/api/all-company-prep', {
+    method: 'PUT',
+    body: JSON.stringify({ userId, progress }),
+  });
+  return Boolean(result?.ok);
+}
+
+export async function loadTotalAmazonPrepFromDb(userId: string): Promise<TotalAmazonPrepProgress[]> {
+  if (!isOnlineUserId(userId)) {
+    return loadTotalAmazonPrepProgress(userId);
+  }
+
+  const remote = await apiJson<TotalAmazonPrepProgress[]>(
+    `/api/total-amazon-prep?userId=${encodeURIComponent(userId)}`
+  );
+
+  if (remote !== null) {
+    const normalized = remote.map((row) => ({
+      ...row,
+      user_id: userId,
+    }));
+    saveTotalAmazonPrepProgress(userId, normalized);
+    return normalized;
+  }
+
+  return loadTotalAmazonPrepProgress(userId);
+}
+
+export async function syncTotalAmazonPrepToDb(
+  userId: string,
+  progress: TotalAmazonPrepProgress[]
+): Promise<boolean> {
+  if (!isOnlineUserId(userId)) return false;
+  const result = await apiJson<{ ok: boolean }>('/api/total-amazon-prep', {
     method: 'PUT',
     body: JSON.stringify({ userId, progress }),
   });

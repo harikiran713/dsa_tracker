@@ -49,6 +49,8 @@ import {
   syncHrContactsToDb,
   loadAllCompanyPrepFromDb,
   syncAllCompanyPrepToDb,
+  loadTotalAmazonPrepFromDb,
+  syncTotalAmazonPrepToDb,
 } from '@/lib/db-service';
 import { User, UserProgress } from '@/lib/types';
 import {
@@ -119,6 +121,13 @@ import {
   loadAllCompanyPrepProgress,
   saveAllCompanyPrepProgress,
 } from '@/lib/all-company-prep';
+import {
+  TOTAL_AMAZON_PREP_CATEGORIES,
+  TotalAmazonPrepProgress,
+  getTotalAmazonPrepQuestions,
+  loadTotalAmazonPrepProgress,
+  saveTotalAmazonPrepProgress,
+} from '@/lib/total-amazon-prep';
 import { useDebouncedValue } from '@/hooks/use-debounced-value';
 import { useScrollPerformance } from '@/hooks/use-scroll-performance';
 import { useDailyTodoReminder } from '@/hooks/use-daily-todo-reminder';
@@ -127,14 +136,14 @@ import { getInitialReminderEnabled } from './daily-todo-reminder-controls';
 import {
   Search, LogOut, Code2, BarChart3, CheckCircle2,
   AlertCircle, ListTodo, TrendingUp, Trophy, CalendarDays, Rocket, Boxes, Cpu, UserRound,
-  Menu, X, Circle, Package, PackageSearch, Globe, Layers, Target, Building2, Users, Dices,
+  Menu, X, Circle, Package, PackageSearch, Globe, Layers, Target, Building2, Users, Dices, Combine,
 } from 'lucide-react';
 
 type FilterStatus     = 'all' | 'done' | 'revise';
 type FilterDifficulty = 'all' | 'Easy' | 'Medium' | 'Hard';
 type FilterLeetCode   = 'all' | 'unsolved' | 'solved';
 type FilterTopic      = string;
-type MainTab = 'problems' | 'todos' | 'day100' | 'lastmin' | 'amazon' | 'amazontweak' | 'google' | 'allcompany' | 'design' | 'goalnotes' | 'hrcontacts' | 'cplearning' | 'lld' | 'profile' | 'analytics' | 'leaderboard';
+type MainTab = 'problems' | 'todos' | 'day100' | 'lastmin' | 'amazon' | 'amazontweak' | 'totalamazon' | 'google' | 'allcompany' | 'design' | 'goalnotes' | 'hrcontacts' | 'cplearning' | 'lld' | 'profile' | 'analytics' | 'leaderboard';
 
 const NAV_ITEMS: { id: MainTab; label: string; icon: typeof Code2; title: string; subtitle: string }[] = [
   {
@@ -178,6 +187,13 @@ const NAV_ITEMS: { id: MainTab; label: string; icon: typeof Code2; title: string
     icon: PackageSearch,
     title: 'Tweak Amazon Prep',
     subtitle: 'Second batch of curated Amazon-tagged questions.',
+  },
+  {
+    id: 'totalamazon',
+    label: 'Total Amazon',
+    icon: Combine,
+    title: 'Total Amazon',
+    subtitle: 'Amazon + Tweak Amazon, merged and deduped.',
   },
   {
     id: 'google',
@@ -274,6 +290,7 @@ export function DashboardNew() {
   const [googlePrep, setGooglePrep] = useState<GooglePrepProgress[]>([]);
   const [designPrep, setDesignPrep] = useState<DesignPrepProgress[]>([]);
   const [allCompanyPrep, setAllCompanyPrep] = useState<AllCompanyPrepProgress[]>([]);
+  const [totalAmazonPrep, setTotalAmazonPrep] = useState<TotalAmazonPrepProgress[]>([]);
   const [goalNotes, setGoalNotes] = useState<GoalNote[]>([]);
   const [hrContacts, setHrContacts] = useState<HrContact[]>([]);
   const [lldProgress, setLldProgress] = useState<LldProgress[]>([]);
@@ -426,6 +443,13 @@ export function DashboardNew() {
     setAllCompanyPrep(data);
   };
 
+  const loadTotalAmazonPrepData = async (userId: string) => {
+    const data = isOnlineUser(userId)
+      ? await loadTotalAmazonPrepFromDb(userId)
+      : loadTotalAmazonPrepProgress(userId);
+    setTotalAmazonPrep(data);
+  };
+
   const loadGoalNotesData = async (userId: string) => {
     const data = await loadGoalNotesFromDb(userId);
     setGoalNotes(data);
@@ -468,6 +492,7 @@ export function DashboardNew() {
         setGooglePrep([]);
         setDesignPrep([]);
         setAllCompanyPrep([]);
+        setTotalAmazonPrep([]);
         setGoalNotes([]);
         setHrContacts([]);
         setLldProgress([]);
@@ -533,6 +558,11 @@ export function DashboardNew() {
     if (activeTab === 'allcompany' && !loadedTabs.has('allcompany')) {
       setLoadedTabs((prev) => new Set(prev).add('allcompany'));
       void loadAllCompanyPrepData(currentUser.id);
+    }
+
+    if (activeTab === 'totalamazon' && !loadedTabs.has('totalamazon')) {
+      setLoadedTabs((prev) => new Set(prev).add('totalamazon'));
+      void loadTotalAmazonPrepData(currentUser.id);
     }
 
     if (activeTab === 'goalnotes' && !loadedTabs.has('goalnotes')) {
@@ -674,6 +704,13 @@ export function DashboardNew() {
     void syncAllCompanyPrepToDb(currentUser.id, rows);
   }, [currentUser]);
 
+  const handleTotalAmazonPrepChange = useCallback((rows: TotalAmazonPrepProgress[]) => {
+    if (!currentUser) return;
+    setTotalAmazonPrep(rows);
+    saveTotalAmazonPrepProgress(currentUser.id, rows);
+    void syncTotalAmazonPrepToDb(currentUser.id, rows);
+  }, [currentUser]);
+
   const handleGoalNotesChange = useCallback((rows: GoalNote[]) => {
     if (!currentUser) return;
     setGoalNotes(rows);
@@ -730,6 +767,7 @@ export function DashboardNew() {
     setGooglePrep([]);
     setDesignPrep([]);
     setAllCompanyPrep([]);
+    setTotalAmazonPrep([]);
     setGoalNotes([]);
     setHrContacts([]);
     setLldProgress([]);
@@ -1055,6 +1093,23 @@ export function DashboardNew() {
               showTags={false}
               leetcodeSync={leetcodeSync}
               groupTopics
+            />
+          )}
+
+          {activeTab === 'totalamazon' && currentUser && (
+            <LastMinPrepPanel
+              userId={currentUser.id}
+              progress={totalAmazonPrep}
+              onProgressChange={handleTotalAmazonPrepChange}
+              categories={TOTAL_AMAZON_PREP_CATEGORIES}
+              title="Total Amazon"
+              description={`${getTotalAmazonPrepQuestions().length} questions merged from Amazon and Tweak Amazon (deduped). Track Done / Revise / notes.`}
+              accent="#FF9900"
+              icon={<Combine className="w-5 h-5" style={{ color: '#FF9900' }} strokeWidth={1.75} />}
+              showTags={false}
+              leetcodeSync={leetcodeSync}
+              groupTopics
+              showDailyPicks
             />
           )}
 
