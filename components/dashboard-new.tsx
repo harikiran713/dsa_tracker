@@ -1110,6 +1110,7 @@ export function DashboardNew() {
               leetcodeSync={leetcodeSync}
               groupTopics
               showDailyPicks
+              dailyPicksCount={5}
             />
           )}
 

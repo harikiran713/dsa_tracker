@@ -674,25 +674,30 @@ export function getUniqueQuestionsFromCategories(
  * the picks is a Hard question (when one is available), the rest are drawn
  * from the remaining (non-Hard) questions, and every pick comes from a
  * different broad topic (falling back to repeats only if the pool can't
- * cover `count` distinct topics).
+ * cover `count` distinct topics). Questions whose `leetcodeId` is in
+ * `excludeIds` (e.g. already marked Done, or already solved on LeetCode) are
+ * dropped from the pool entirely before picking — even if that means
+ * returning fewer than `count` picks.
  */
 export function getDailyPicks(
   questions: LastMinPrepQuestion[],
   count: number,
-  dateKey: string = new Date().toISOString().slice(0, 10)
+  dateKey: string = new Date().toISOString().slice(0, 10),
+  excludeIds: Set<number> = new Set()
 ): LastMinPrepQuestion[] {
-  if (questions.length === 0) return [];
+  const pool = excludeIds.size > 0 ? questions.filter((q) => !excludeIds.has(q.leetcodeId)) : questions;
+  if (pool.length === 0) return [];
   const rng = mulberry32(hashString(dateKey));
 
-  const hards = questions.filter((q) => q.difficulty === 'Hard');
-  const others = questions.filter((q) => q.difficulty !== 'Hard');
+  const hards = pool.filter((q) => q.difficulty === 'Hard');
+  const others = pool.filter((q) => q.difficulty !== 'Hard');
 
   const picks: LastMinPrepQuestion[] = [];
   const usedTopics = new Set<string>();
 
-  const takeDistinctTopics = (pool: LastMinPrepQuestion[], maxNew: number) => {
+  const takeDistinctTopics = (candidates: LastMinPrepQuestion[], maxNew: number) => {
     let added = 0;
-    for (const q of pool) {
+    for (const q of candidates) {
       if (added >= maxNew || picks.length >= count) break;
       const topic = getBroadTopic(q.pattern);
       if (usedTopics.has(topic)) continue;
@@ -706,14 +711,15 @@ export function getDailyPicks(
     takeDistinctTopics(seededShuffle(hards, rng), 1);
   }
 
-  const otherPool = hards.length > 0 ? others : questions;
+  const otherPool = hards.length > 0 ? others : pool;
   takeDistinctTopics(seededShuffle(otherPool, rng), count - picks.length);
 
-  // Not enough distinct topics to fill every slot — top up with repeats rather
-  // than returning fewer than `count` picks.
+  // Not enough distinct topics to fill every slot — top up with repeats
+  // (still within `pool`, so excluded questions never get reintroduced)
+  // rather than returning fewer than `count` picks.
   if (picks.length < count) {
     const pickedIds = new Set(picks.map((q) => q.leetcodeId));
-    for (const q of seededShuffle(questions, rng)) {
+    for (const q of seededShuffle(pool, rng)) {
       if (picks.length >= count) break;
       if (pickedIds.has(q.leetcodeId)) continue;
       pickedIds.add(q.leetcodeId);

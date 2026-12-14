@@ -44,8 +44,10 @@ interface LastMinPrepPanelProps {
   leetcodeSync?: LeetCodeSyncResult | null;
   /** Collapse fine-grained patterns (e.g. "Tree-to-graph BFS") into broad topic buckets (e.g. "Graphs") for the topic filter. */
   groupTopics?: boolean;
-  /** Surface 4 deterministically-random picks for today at the top of the panel. */
+  /** Surface a few deterministically-random picks for today at the top of the panel. */
   showDailyPicks?: boolean;
+  /** How many daily picks to show when `showDailyPicks` is set. Defaults to 2. */
+  dailyPicksCount?: number;
 }
 
 type LeetCodeFilter = 'all' | 'unsolved' | 'solved';
@@ -73,6 +75,7 @@ export function LastMinPrepPanel({
   leetcodeSync,
   groupTopics = false,
   showDailyPicks = false,
+  dailyPicksCount = 2,
 }: LastMinPrepPanelProps) {
   const [openCategory, setOpenCategory] = useState<string | null>(
     categories[0]?.id ?? null
@@ -92,9 +95,20 @@ export function LastMinPrepPanel({
     () => getUniqueQuestionsFromCategories(categories),
     [categories]
   );
+  const doneIdSet = useMemo(
+    () => new Set(progress.filter((p) => p.status === 'done').map((p) => p.leetcode_id)),
+    [progress]
+  );
+  const dailyPicksExcludeIds = useMemo(
+    () => new Set([...doneIdSet, ...solvedIdSet]),
+    [doneIdSet, solvedIdSet]
+  );
   const dailyPicks = useMemo(
-    () => (showDailyPicks ? getDailyPicks(uniqueQuestions, 2) : []),
-    [showDailyPicks, uniqueQuestions]
+    () =>
+      showDailyPicks
+        ? getDailyPicks(uniqueQuestions, dailyPicksCount, undefined, dailyPicksExcludeIds)
+        : [],
+    [showDailyPicks, uniqueQuestions, dailyPicksCount, dailyPicksExcludeIds]
   );
   const uniqueTotal = uniqueQuestions.length;
   const patternById = useMemo(() => {
@@ -189,7 +203,7 @@ export function LastMinPrepPanel({
               <Dices className="w-4 h-4" style={{ color: accent }} strokeWidth={1.75} />
             </div>
             <div>
-              <h3 className="font-semibold text-white text-sm">Today's 2 picks</h3>
+              <h3 className="font-semibold text-white text-sm">Today&rsquo;s {dailyPicksCount} picks</h3>
               <p className="text-xs" style={{ color: '#64748B' }}>
                 A fresh random set every day — same picks all day, new ones tomorrow.
               </p>
