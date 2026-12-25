@@ -51,6 +51,11 @@ import {
   saveTotalAmazonPrepProgress,
 } from './total-amazon-prep';
 import {
+  HundredHardPrepProgress,
+  loadHundredHardPrepProgress,
+  saveHundredHardPrepProgress,
+} from './hundred-hard-prep';
+import {
   LeaderboardEntry,
   LeaderboardPeriod,
 } from './leaderboard';
@@ -111,7 +116,7 @@ function migrateLocalUserData(oldUserId: string, newUserId: string): void {
   if (!oldUserId || !newUserId || oldUserId === newUserId || typeof window === 'undefined') return;
   if (!oldUserId.startsWith('offline-')) return;
 
-  for (const prefix of ['progress_', 'completion_events_', 'daily_todos_', 'day_tracker_', 'last_min_prep_', 'lld_progress_', 'amazon_prep_', 'amazon_tweak_prep_', 'google_prep_', 'design_prep_', 'goal_notes_', 'all_company_prep_', 'total_amazon_prep_']) {
+  for (const prefix of ['progress_', 'completion_events_', 'daily_todos_', 'day_tracker_', 'last_min_prep_', 'lld_progress_', 'amazon_prep_', 'amazon_tweak_prep_', 'google_prep_', 'design_prep_', 'goal_notes_', 'all_company_prep_', 'total_amazon_prep_', 'hundred_hard_prep_']) {
     const oldKey = `${prefix}${oldUserId}`;
     const newKey = `${prefix}${newUserId}`;
     const oldData = localStorage.getItem(oldKey);
@@ -973,6 +978,39 @@ export async function syncTotalAmazonPrepToDb(
 ): Promise<boolean> {
   if (!isOnlineUserId(userId)) return false;
   const result = await apiJson<{ ok: boolean }>('/api/total-amazon-prep', {
+    method: 'PUT',
+    body: JSON.stringify({ userId, progress }),
+  });
+  return Boolean(result?.ok);
+}
+
+export async function loadHundredHardPrepFromDb(userId: string): Promise<HundredHardPrepProgress[]> {
+  if (!isOnlineUserId(userId)) {
+    return loadHundredHardPrepProgress(userId);
+  }
+
+  const remote = await apiJson<HundredHardPrepProgress[]>(
+    `/api/hundred-hard-prep?userId=${encodeURIComponent(userId)}`
+  );
+
+  if (remote !== null) {
+    const normalized = remote.map((row) => ({
+      ...row,
+      user_id: userId,
+    }));
+    saveHundredHardPrepProgress(userId, normalized);
+    return normalized;
+  }
+
+  return loadHundredHardPrepProgress(userId);
+}
+
+export async function syncHundredHardPrepToDb(
+  userId: string,
+  progress: HundredHardPrepProgress[]
+): Promise<boolean> {
+  if (!isOnlineUserId(userId)) return false;
+  const result = await apiJson<{ ok: boolean }>('/api/hundred-hard-prep', {
     method: 'PUT',
     body: JSON.stringify({ userId, progress }),
   });

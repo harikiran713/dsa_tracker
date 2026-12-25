@@ -51,6 +51,8 @@ import {
   syncAllCompanyPrepToDb,
   loadTotalAmazonPrepFromDb,
   syncTotalAmazonPrepToDb,
+  loadHundredHardPrepFromDb,
+  syncHundredHardPrepToDb,
 } from '@/lib/db-service';
 import { User, UserProgress } from '@/lib/types';
 import {
@@ -128,6 +130,13 @@ import {
   loadTotalAmazonPrepProgress,
   saveTotalAmazonPrepProgress,
 } from '@/lib/total-amazon-prep';
+import {
+  HUNDRED_HARD_CATEGORIES,
+  HundredHardPrepProgress,
+  getHundredHardQuestions,
+  loadHundredHardPrepProgress,
+  saveHundredHardPrepProgress,
+} from '@/lib/hundred-hard-prep';
 import { useDebouncedValue } from '@/hooks/use-debounced-value';
 import { useScrollPerformance } from '@/hooks/use-scroll-performance';
 import { useDailyTodoReminder } from '@/hooks/use-daily-todo-reminder';
@@ -136,14 +145,14 @@ import { getInitialReminderEnabled } from './daily-todo-reminder-controls';
 import {
   Search, LogOut, Code2, BarChart3, CheckCircle2,
   AlertCircle, ListTodo, TrendingUp, Trophy, CalendarDays, Rocket, Boxes, Cpu, UserRound,
-  Menu, X, Circle, Package, PackageSearch, Globe, Layers, Target, Building2, Users, Dices, Combine,
+  Menu, X, Circle, Package, PackageSearch, Globe, Layers, Target, Building2, Users, Dices, Combine, Flame,
 } from 'lucide-react';
 
 type FilterStatus     = 'all' | 'done' | 'revise';
 type FilterDifficulty = 'all' | 'Easy' | 'Medium' | 'Hard';
 type FilterLeetCode   = 'all' | 'unsolved' | 'solved';
 type FilterTopic      = string;
-type MainTab = 'problems' | 'todos' | 'day100' | 'lastmin' | 'amazon' | 'amazontweak' | 'totalamazon' | 'google' | 'allcompany' | 'design' | 'goalnotes' | 'hrcontacts' | 'cplearning' | 'lld' | 'profile' | 'analytics' | 'leaderboard';
+type MainTab = 'problems' | 'todos' | 'day100' | 'lastmin' | 'amazon' | 'amazontweak' | 'totalamazon' | 'google' | 'allcompany' | 'hundredhard' | 'design' | 'goalnotes' | 'hrcontacts' | 'cplearning' | 'lld' | 'profile' | 'analytics' | 'leaderboard';
 
 const NAV_ITEMS: { id: MainTab; label: string; icon: typeof Code2; title: string; subtitle: string }[] = [
   {
@@ -208,6 +217,13 @@ const NAV_ITEMS: { id: MainTab; label: string; icon: typeof Code2; title: string
     icon: Building2,
     title: 'All Company',
     subtitle: 'Amazon + Tweak Amazon + Google, merged and deduped.',
+  },
+  {
+    id: 'hundredhard',
+    label: '100 Hard Questions',
+    icon: Flame,
+    title: '100 Hard Questions',
+    subtitle: 'A curated mix of classic Hard interview questions, deduped.',
   },
   {
     id: 'design',
@@ -291,6 +307,7 @@ export function DashboardNew() {
   const [designPrep, setDesignPrep] = useState<DesignPrepProgress[]>([]);
   const [allCompanyPrep, setAllCompanyPrep] = useState<AllCompanyPrepProgress[]>([]);
   const [totalAmazonPrep, setTotalAmazonPrep] = useState<TotalAmazonPrepProgress[]>([]);
+  const [hundredHardPrep, setHundredHardPrep] = useState<HundredHardPrepProgress[]>([]);
   const [goalNotes, setGoalNotes] = useState<GoalNote[]>([]);
   const [hrContacts, setHrContacts] = useState<HrContact[]>([]);
   const [lldProgress, setLldProgress] = useState<LldProgress[]>([]);
@@ -450,6 +467,13 @@ export function DashboardNew() {
     setTotalAmazonPrep(data);
   };
 
+  const loadHundredHardPrepData = async (userId: string) => {
+    const data = isOnlineUser(userId)
+      ? await loadHundredHardPrepFromDb(userId)
+      : loadHundredHardPrepProgress(userId);
+    setHundredHardPrep(data);
+  };
+
   const loadGoalNotesData = async (userId: string) => {
     const data = await loadGoalNotesFromDb(userId);
     setGoalNotes(data);
@@ -493,6 +517,7 @@ export function DashboardNew() {
         setDesignPrep([]);
         setAllCompanyPrep([]);
         setTotalAmazonPrep([]);
+        setHundredHardPrep([]);
         setGoalNotes([]);
         setHrContacts([]);
         setLldProgress([]);
@@ -563,6 +588,11 @@ export function DashboardNew() {
     if (activeTab === 'totalamazon' && !loadedTabs.has('totalamazon')) {
       setLoadedTabs((prev) => new Set(prev).add('totalamazon'));
       void loadTotalAmazonPrepData(currentUser.id);
+    }
+
+    if (activeTab === 'hundredhard' && !loadedTabs.has('hundredhard')) {
+      setLoadedTabs((prev) => new Set(prev).add('hundredhard'));
+      void loadHundredHardPrepData(currentUser.id);
     }
 
     if (activeTab === 'goalnotes' && !loadedTabs.has('goalnotes')) {
@@ -711,6 +741,13 @@ export function DashboardNew() {
     void syncTotalAmazonPrepToDb(currentUser.id, rows);
   }, [currentUser]);
 
+  const handleHundredHardPrepChange = useCallback((rows: HundredHardPrepProgress[]) => {
+    if (!currentUser) return;
+    setHundredHardPrep(rows);
+    saveHundredHardPrepProgress(currentUser.id, rows);
+    void syncHundredHardPrepToDb(currentUser.id, rows);
+  }, [currentUser]);
+
   const handleGoalNotesChange = useCallback((rows: GoalNote[]) => {
     if (!currentUser) return;
     setGoalNotes(rows);
@@ -768,6 +805,7 @@ export function DashboardNew() {
     setDesignPrep([]);
     setAllCompanyPrep([]);
     setTotalAmazonPrep([]);
+    setHundredHardPrep([]);
     setGoalNotes([]);
     setHrContacts([]);
     setLldProgress([]);
@@ -1144,6 +1182,24 @@ export function DashboardNew() {
               leetcodeSync={leetcodeSync}
               groupTopics
               showDailyPicks
+            />
+          )}
+
+          {activeTab === 'hundredhard' && currentUser && (
+            <LastMinPrepPanel
+              userId={currentUser.id}
+              progress={hundredHardPrep}
+              onProgressChange={handleHundredHardPrepChange}
+              categories={HUNDRED_HARD_CATEGORIES}
+              title="100 Hard Questions"
+              description={`${getHundredHardQuestions().length} curated classic Hard interview questions (deduped). Track Done / Revise / notes.`}
+              accent="#EF4444"
+              icon={<Flame className="w-5 h-5" style={{ color: '#EF4444' }} strokeWidth={1.75} />}
+              showTags={false}
+              leetcodeSync={leetcodeSync}
+              groupTopics
+              showDailyPicks
+              dailyPicksCount={2}
             />
           )}
 
