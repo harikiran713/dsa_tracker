@@ -3,16 +3,19 @@
 import { useMemo, useState, type ReactNode } from 'react';
 import {
   LAST_MIN_PREP_CATEGORIES,
+  DailyPickMix,
   LastMinPrepCategory,
   LastMinPrepProgress,
   LastMinPrepQuestion,
   PrepStatus,
   emptyPrepProgress,
   getBroadTopic,
+  getDailyMixPicks,
   getDailyPicks,
   getPrepStats,
   getUniqueQuestionsFromCategories,
   getPrepQuestionUrl,
+  localDateKey,
   progressMapFromRows,
 } from '@/lib/last-min-prep';
 import {
@@ -48,6 +51,8 @@ interface LastMinPrepPanelProps {
   showDailyPicks?: boolean;
   /** How many daily picks to show when `showDailyPicks` is set. Defaults to 2. */
   dailyPicksCount?: number;
+  /** Use an exact difficulty mix for the daily picks instead of `dailyPicksCount`. */
+  dailyPicksMix?: DailyPickMix;
 }
 
 type LeetCodeFilter = 'all' | 'unsolved' | 'solved';
@@ -76,6 +81,7 @@ export function LastMinPrepPanel({
   groupTopics = false,
   showDailyPicks = false,
   dailyPicksCount = 2,
+  dailyPicksMix,
 }: LastMinPrepPanelProps) {
   const [openCategory, setOpenCategory] = useState<string | null>(
     categories[0]?.id ?? null
@@ -103,13 +109,22 @@ export function LastMinPrepPanel({
     () => new Set([...doneIdSet, ...solvedIdSet]),
     [doneIdSet, solvedIdSet]
   );
-  const dailyPicks = useMemo(
-    () =>
-      showDailyPicks
-        ? getDailyPicks(uniqueQuestions, dailyPicksCount, undefined, dailyPicksExcludeIds)
-        : [],
-    [showDailyPicks, uniqueQuestions, dailyPicksCount, dailyPicksExcludeIds]
-  );
+  const todayKey = localDateKey();
+  const dailyPicks = useMemo(() => {
+    if (!showDailyPicks) return [];
+    if (!dailyPicksMix) {
+      return getDailyPicks(uniqueQuestions, dailyPicksCount, undefined, dailyPicksExcludeIds);
+    }
+    // Questions marked Done today stay in the list (ticked) rather than being
+    // replaced, so the day's set can actually be finished.
+    const exclude = new Set(solvedIdSet);
+    for (const p of progress) {
+      if (p.status === 'done' && localDateKey(new Date(p.updated_at)) !== todayKey) {
+        exclude.add(p.leetcode_id);
+      }
+    }
+    return getDailyMixPicks(uniqueQuestions, dailyPicksMix, todayKey, exclude);
+  }, [showDailyPicks, dailyPicksMix, uniqueQuestions, dailyPicksCount, dailyPicksExcludeIds, solvedIdSet, progress, todayKey]);
   const uniqueTotal = uniqueQuestions.length;
   const patternById = useMemo(() => {
     const map = new Map<number, string>();
@@ -203,9 +218,13 @@ export function LastMinPrepPanel({
               <Dices className="w-4 h-4" style={{ color: accent }} strokeWidth={1.75} />
             </div>
             <div>
-              <h3 className="font-semibold text-white text-sm">Today&rsquo;s {dailyPicksCount} picks</h3>
+              <h3 className="font-semibold text-white text-sm">Today&rsquo;s {dailyPicksMix ? dailyPicks.length : dailyPicksCount} picks</h3>
               <p className="text-xs" style={{ color: '#64748B' }}>
-                A fresh random set every day — same picks all day, new ones tomorrow.
+                {dailyPicksMix
+                  ? leetcodeSync
+                    ? 'Random questions you haven’t done here or on LeetCode (as of your last sync). New set tomorrow.'
+                    : 'Random questions you haven’t done here. Connect LeetCode on the Problems tab to skip ones solved there too.'
+                  : 'A fresh random set every day — same picks all day, new ones tomorrow.'}
               </p>
             </div>
           </div>

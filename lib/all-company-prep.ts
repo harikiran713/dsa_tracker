@@ -1,4 +1,5 @@
 import {
+  DailyPickMix,
   LastMinPrepCategory,
   LastMinPrepProgress,
   LastMinPrepQuestion,
@@ -37,6 +38,9 @@ export const ALL_COMPANY_PREP_CATEGORIES: LastMinPrepCategory[] = [
     questions: mergedQuestions(),
   },
 ];
+
+/** Five a day: 4 Medium + 1 Hard. */
+export const ALL_COMPANY_DAILY_MIX: DailyPickMix = { Medium: 4, Hard: 1 };
 
 export function getAllCompanyPrepQuestions(): LastMinPrepQuestion[] {
   return ALL_COMPANY_PREP_CATEGORIES.flatMap((c) => c.questions);

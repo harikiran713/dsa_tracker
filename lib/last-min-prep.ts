@@ -730,6 +730,81 @@ export function getDailyPicks(
   return seededShuffle(picks, rng);
 }
 
+/** How many daily picks to take from each difficulty, e.g. `{ Medium: 4, Hard: 1 }`. */
+export type DailyPickMix = Partial<Record<PrepDifficulty, number>>;
+
+/** Minimum number of days before an unsolved question can come up again. */
+const DAILY_MIX_CYCLE_DAYS = 14;
+
+/** Calendar date in the user's own timezone, as YYYY-MM-DD. */
+export function localDateKey(date: Date = new Date()): string {
+  const month = String(date.getMonth() + 1).padStart(2, '0');
+  const day = String(date.getDate()).padStart(2, '0');
+  return `${date.getFullYear()}-${month}-${day}`;
+}
+
+/**
+ * Picks a fixed difficulty mix for the day, skipping everything in `excludeIds`.
+ *
+ * Each difficulty is dealt into 14 random groups and each day draws from its own
+ * group, so questions don't repeat within 14 days. Only when a group has too few
+ * unsolved questions left does it borrow from other groups, which shortens that gap. A difficulty that
+ * has run out returns fewer picks; it is never swapped for another difficulty.
+ * Distinct topics are preferred.
+ */
+export function getDailyMixPicks(
+  questions: LastMinPrepQuestion[],
+  mix: DailyPickMix,
+  dateKey: string,
+  excludeIds: Set<number> = new Set()
+): LastMinPrepQuestion[] {
+  const dayNumber = Math.floor(Date.parse(`${dateKey}T00:00:00Z`) / 86_400_000);
+  const group = dayNumber % DAILY_MIX_CYCLE_DAYS;
+  const picks: LastMinPrepQuestion[] = [];
+  const usedTopics = new Set<string>();
+
+  for (const difficulty of ['Easy', 'Medium', 'Hard'] as const) {
+    const count = mix[difficulty] ?? 0;
+    if (count === 0) continue;
+
+    // Group and order before excluding, so solving one question never
+    // reshuffles the others.
+    const dealt = seededShuffle(
+      questions.filter((q) => q.difficulty === difficulty),
+      mulberry32(hashString(`daily-mix-${difficulty}`))
+    );
+    const rng = mulberry32(hashString(`${dateKey}-${difficulty}`));
+    // Today's group first, then the groups furthest from today in the cycle, so
+    // a borrowed question isn't one shown yesterday or due tomorrow.
+    const half = DAILY_MIX_CYCLE_DAYS / 2;
+    const offsets = [0, half];
+    for (let i = 1; i < half; i++) offsets.push(half - i, half + i);
+    const sources = offsets.map((offset) =>
+      seededShuffle(
+        dealt.filter((_, i) => i % DAILY_MIX_CYCLE_DAYS === (group + offset) % DAILY_MIX_CYCLE_DAYS),
+        rng
+      )
+    );
+
+    const chosen: LastMinPrepQuestion[] = [];
+    for (const source of sources) {
+      const available = source.filter((q) => !excludeIds.has(q.leetcodeId));
+      for (const allowRepeatTopic of [false, true]) {
+        for (const q of available) {
+          if (chosen.length >= count) break;
+          const topic = getBroadTopic(q.pattern);
+          if (chosen.includes(q) || (!allowRepeatTopic && usedTopics.has(topic))) continue;
+          usedTopics.add(topic);
+          chosen.push(q);
+        }
+      }
+    }
+    picks.push(...chosen);
+  }
+
+  return picks;
+}
+
 export function getAllLastMinPrepQuestions(): LastMinPrepQuestion[] {
   return getQuestionsFromCategories(LAST_MIN_PREP_CATEGORIES);
 }

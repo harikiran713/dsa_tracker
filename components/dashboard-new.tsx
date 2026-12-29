@@ -117,6 +117,7 @@ import {
 } from '@/lib/leetcode-sync';
 import { LeetCodeSyncPanel } from './leetcode-sync-panel';
 import {
+  ALL_COMPANY_DAILY_MIX,
   ALL_COMPANY_PREP_CATEGORIES,
   AllCompanyPrepProgress,
   getAllCompanyPrepQuestions,
@@ -1182,6 +1183,7 @@ export function DashboardNew() {
               leetcodeSync={leetcodeSync}
               groupTopics
               showDailyPicks
+              dailyPicksMix={ALL_COMPANY_DAILY_MIX}
             />
           )}
 
